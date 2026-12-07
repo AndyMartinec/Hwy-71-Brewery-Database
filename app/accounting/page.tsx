@@ -5,7 +5,7 @@ import BeerPriceForm from "@/components/BeerPriceForm";
 import PeriodPicker from "@/components/PeriodPicker";
 import { parsePeriod } from "@/lib/period";
 import { packageGallons, GALLONS_PER_BARREL } from "@/lib/packages";
-import { buildBeerCost, packagedGallonsByBatch, type BatchCostRow, type RecipeRow, type UsageRow } from "@/lib/beer-cost";
+import { buildBeerCost, packagedGallonsByBatch, loadBeerLinks, type BatchCostRow, type RecipeRow, type UsageRow } from "@/lib/beer-cost";
 import type { CatalogItem } from "@/lib/recipe-cost";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { exciseByBeer, TABC_PER_BBL, TTB_PER_BBL, type FgLedgerRow } from "@/lib/excise";
@@ -81,12 +81,15 @@ export default async function AccountingPage({
   const packaged = ledger.filter((r) => r.reason === "packaged" && inPeriod(r.created_at));
 
   // ── Shared cost basis: completed-batch actuals first, recipe fallback ──
+  // Taproom beer names → Brewfather recipes (Finished Beer page).
+  const { links: beerLinks } = await loadBeerLinks(supabase);
   const { batchCost, batchPerGal, recipeCostById, beerCost } = buildBeerCost(
     ((batches ?? []) as unknown as BatchCostRow[]),
     ((usage ?? []) as unknown as UsageRow[]),
     ((recipes ?? []) as unknown as RecipeRow[]),
     ((catalog ?? []) as unknown as CatalogItem[]),
-    packagedGallonsByBatch(ledger, packageGallons)
+    packagedGallonsByBatch(ledger, packageGallons),
+    beerLinks
   );
 
   // ── Positions (right now) ──

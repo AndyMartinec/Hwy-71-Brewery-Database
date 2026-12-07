@@ -334,6 +334,18 @@ current average cost per unit.
   in it. A cost set here is the working price until the next invoice blends
   real prices in.
 
+## 13. Data cleanup and checks (Dec 7, 2026)
+
+- **Beer names → recipes.** Taproom keg names don't have to match Brewfather recipe
+  names. `beer_recipe_links` maps each name to a recipe, edited on the Finished Beer
+  page. Costing uses the beer's own batches first, then its linked recipe's batches,
+  then the recipe estimate. Racking files kegs under the linked name.
+- **Reading checks.** Scans and manual readings outside 25–100 °F or −2–32 °P are
+  blocked, with a "did you mean 35.0?" hint for a dropped decimal point.
+- **One-time cleanup.** `supabase/cleanup-2026-12.sql` re-labels the opening keg count
+  as `opening` rows dated to the count, and fixes the 350 °F reading.
+- **Finished Beer page** shows the 40 most recent keg movements.
+
 ## Build order
 
 1. **Phase 1** — Ingredient categories + costs, **invoice intake** (the price engine).

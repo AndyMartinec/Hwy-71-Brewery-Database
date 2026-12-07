@@ -1,0 +1,26 @@
+# Pulls batches from Brewfather every 15 minutes so the app stays current
+# without anyone opening Brewfather. Well under Brewfather's 150 calls/hour limit.
+name: Brewfather sync
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger sync
+        run: |
+          if [ -z "$APP_URL" ]; then echo "::error::APP_URL secret is not set in this repo (Settings -> Secrets and variables -> Actions). It should be https://highway71-ops.vercel.app with no trailing slash."; exit 1; fi
+          if [ -z "$CRON_SECRET" ]; then echo "::error::CRON_SECRET secret is not set in this repo (Settings -> Secrets and variables -> Actions). It must match the CRON_SECRET env var in Vercel."; exit 1; fi
+          APP_URL="${APP_URL%/}"
+          code=$(curl -sS -o /dev/null -w "%{http_code}" -X POST \
+            "$APP_URL/api/cron/sync-brewfather" \
+            -H "x-cron-secret: $CRON_SECRET")
+          echo "HTTP $code"
+          test "$code" = "200"
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}

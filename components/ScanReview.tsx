@@ -7,6 +7,7 @@ import { saveFermentationScanLines, postFermentationScan } from "@/lib/actions";
 import { Plus, Trash2 } from "lucide-react";
 import DeleteScanButton from "@/components/DeleteScanButton";
 import type { StreamPushResult } from "@/lib/brewfather-stream";
+import { readingProblems } from "@/lib/reading-checks";
 
 export interface ReviewRow {
   id?: string;
@@ -83,9 +84,20 @@ export default function ScanReview({
   }
 
   async function post() {
-    setBusy("post");
     setError("");
     setDone("");
+    // Catch misreads ("350" for 35.0°F) before anything is posted.
+    const bad = rows
+      .map((r, i) => ({ i, problems: readingProblems(r) }))
+      .filter((x) => x.problems.length > 0);
+    if (bad.length > 0) {
+      setError(
+        `Fix ${bad.length === 1 ? "this row" : "these rows"} before posting: ` +
+          bad.map((b) => `row ${b.i + 1}: ${b.problems.join("; ")}`).join(" · ")
+      );
+      return;
+    }
+    setBusy("post");
     try {
       await saveFermentationScanLines(scanId, rows);
       const r = await postFermentationScan(scanId);
@@ -179,11 +191,14 @@ export default function ScanReview({
                     onChange={(e) =>
                       set(i, { plato: e.target.value === "" ? null : Number(e.target.value) })
                     }
-                    className={`${inputCls} tnum w-20 text-right`}
+                    className={`${inputCls} tnum w-20 text-right ${readingProblems({ plato: r.plato }).length ? "!border-red-400 !bg-red-50" : ""}`}
                   />
                   <div className="tnum mt-0.5 text-right text-[10px] text-stone-400">
                     {r.plato != null ? `${platoToSG(r.plato).toFixed(3)} SG` : ""}
                   </div>
+                  {readingProblems({ plato: r.plato }).map((m) => (
+                    <p key={m} className="mt-0.5 max-w-40 text-[11px] text-red-600">{m}</p>
+                  ))}
                 </td>
                 <td className="px-3 py-2.5">
                   <input
@@ -195,8 +210,11 @@ export default function ScanReview({
                     onChange={(e) =>
                       set(i, { temp_f: e.target.value === "" ? null : Number(e.target.value) })
                     }
-                    className={`${inputCls} tnum w-20 text-right`}
+                    className={`${inputCls} tnum w-20 text-right ${readingProblems({ temp_f: r.temp_f }).length ? "!border-red-400 !bg-red-50" : ""}`}
                   />
+                  {readingProblems({ temp_f: r.temp_f }).map((m) => (
+                    <p key={m} className="mt-0.5 max-w-40 text-[11px] text-red-600">{m}</p>
+                  ))}
                 </td>
                 <td className="px-3 py-2.5">
                   <input

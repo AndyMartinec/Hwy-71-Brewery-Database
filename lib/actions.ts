@@ -6,6 +6,7 @@ import { setBatchStatus, pushBatchUpdate, LITERS_PER_BARREL } from "@/lib/brewfa
 import { redirect } from "next/navigation";
 import type { VoiceAction } from "@/app/api/voice/command/route";
 import { AUTH_DISABLED } from "@/lib/config";
+import { readingProblems } from "@/lib/reading-checks";
 import { pushLatestReadings, type StreamPushResult } from "@/lib/brewfather-stream";
 
 async function authed() {
@@ -270,6 +271,8 @@ export async function addFermentationReading(
   input: { gravity?: number | null; temp_f?: number | null; ph?: number | null; note?: string; taken_at?: string | null }
 ) {
   const { supabase, user } = await authed();
+  const problems = readingProblems({ gravity: input.gravity, temp_f: input.temp_f });
+  if (problems.length) throw new Error(problems.join("; "));
   const { error } = await supabase.from("fermentation_readings").insert({
     batch_id: batchId,
     taken_at: input.taken_at || undefined,
@@ -556,6 +559,30 @@ export async function deleteIngredientOrder(orderId: string) {
 }
 
 /** Set (or update) a beer's taproom pint price, used for margin math. */
+/** Link a taproom beer name ("La Brisa") to its Brewfather recipe, or
+ *  unlink it (recipeId null). Drives costing, COGS, and rack naming. */
+export async function setBeerRecipeLink(beerName: string, recipeId: string | null) {
+  const { supabase } = await authed();
+  const name = beerName.trim();
+  if (!name) throw new Error("Beer name is required.");
+  const { error } = recipeId
+    ? await supabase
+        .from("beer_recipe_links")
+        .upsert(
+          { beer_name: name, recipe_id: recipeId, updated_at: new Date().toISOString() },
+          { onConflict: "beer_name" }
+        )
+    : await supabase.from("beer_recipe_links").delete().eq("beer_name", name);
+  if (error) {
+    throw new Error(
+      error.message.includes("beer_recipe_links")
+        ? "Run supabase/beer-links.sql in Supabase first."
+        : error.message
+    );
+  }
+  for (const path of ["/beer", "/accounting", "/reports", "/"]) revalidatePath(path);
+}
+
 export async function setBeerPrice(beerName: string, price: number) {
   const { supabase } = await authed();
   const clean = beerName.trim();
@@ -647,6 +674,12 @@ export async function postFermentationScan(scanId: string): Promise<{
   ) as { id: string; batch_id: string; taken_at: string; plato: number; temp_f: number | null; action: string | null }[];
   if (rows.length === 0) {
     throw new Error("Nothing to post — every row needs a batch, a date, and a Plato reading.");
+  }
+  const bad = rows.find((r) => readingProblems({ plato: Number(r.plato), temp_f: r.temp_f }).length);
+  if (bad) {
+    throw new Error(
+      `Reading of ${bad.taken_at}: ${readingProblems({ plato: Number(bad.plato), temp_f: bad.temp_f }).join("; ")}`
+    );
   }
 
   const batchIds = [...new Set(rows.map((r) => r.batch_id))];
@@ -847,14 +880,29 @@ export async function rackTank(formData: FormData) {
   if (!a) throw new Error("That tank is empty.");
   const { data: b } = await supabase
     .from("batches")
-    .select("id,recipe_name,batch_number,brewfather_id")
+    .select("id,recipe_name,recipe_id,batch_number,brewfather_id")
     .eq("id", a.batch_id)
     .single();
+
+  // File the kegs under the taproom name when one is linked to this
+  // recipe ("La Brisa", not "HWY 71 Mexican Lager"), so one beer never
+  // sits in inventory under two names. Optional table: falls back quietly.
+  let rackBeerName = b?.recipe_name ?? "Unknown";
+  if (b?.recipe_id) {
+    const { data: link } = await supabase
+      .from("beer_recipe_links")
+      .select("beer_name")
+      .eq("recipe_id", b.recipe_id)
+      .order("beer_name")
+      .limit(1)
+      .maybeSingle();
+    if (link?.beer_name) rackBeerName = link.beer_name;
+  }
 
   const { data: fg, error: fgErr } = await supabase
     .from("finished_goods_transactions")
     .insert({
-      beer_name: b?.recipe_name ?? "Unknown",
+      beer_name: rackBeerName,
       package_type: "Half-barrel keg",
       qty_change: kegs,
       reason: "packaged",

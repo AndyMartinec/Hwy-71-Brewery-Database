@@ -1,5 +1,16 @@
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/supabase/fetch-all";
+import { loadBeerLinks } from "@/lib/beer-cost";
+import BeerRecipeLinks from "@/components/BeerRecipeLinks";
+
+const REASON_LABEL: Record<string, string> = {
+  opening: "Opening count",
+  packaged: "Packaged",
+  sold: "Sold",
+  adjustment: "Adjustment",
+  destroyed: "Destroyed",
+  returned: "Returned",
+};
 import KegMovementForm, { type MovementBatch } from "@/components/KegMovementForm";
 import TapForm from "@/components/TapForm";
 import PeriodPicker from "@/components/PeriodPicker";
@@ -20,7 +31,7 @@ export default async function BeerPage({
   const p = parsePeriod(await searchParams);
   const monthStart = new Date(p.startISO);
 
-  const [{ data: stock }, { data: earlyTxns }, { data: batches }] = await Promise.all([
+  const [{ data: stock }, { data: earlyTxns }, { data: batches }, { data: recipes }, { data: recent }, beerLinks] = await Promise.all([
     supabase.from("finished_stock").select("*").order("beer_name"),
     // Whole ledger before the period, paginated past the 1,000-row cap.
     fetchAll((a, b) =>
@@ -33,7 +44,16 @@ export default async function BeerPage({
         .range(a, b)
     ),
     supabase.from("batches").select("id,recipe_name,batch_number").order("batch_number", { ascending: false }),
+    supabase.from("recipes").select("id,name").order("name"),
+    // Recent movements, so every count, sale, and rack can be audited.
+    supabase
+      .from("finished_goods_transactions")
+      .select("id,beer_name,package_type,qty_change,reason,channel,note,created_at")
+      .order("created_at", { ascending: false })
+      .limit(40),
+    loadBeerLinks(supabase),
   ]);
+  const linkedNames = [...beerLinks.links.keys()];
   const movementBatches = ((batches ?? []) as unknown as MovementBatch[]);
 
   const byBeer = new Map<string, { package_type: string; on_hand: number }[]>();
@@ -122,12 +142,59 @@ export default async function BeerPage({
             beginning/end-of-month barrel counts are what the TABC and TTB reports are built
             from — every movement is dated in the ledger, so any month can be reconstructed.
           </p>
+
+          <Card title="Recent movements" className="mt-4">
+            {(recent ?? []).length === 0 ? (
+              <p className="-my-1 text-sm text-stone-500">No movements yet.</p>
+            ) : (
+              <div className="-mx-5 -my-4 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-stone-100 text-left text-[11px] uppercase tracking-[0.12em] text-stone-400">
+                      <th className="px-5 py-2.5 font-semibold">Date</th>
+                      <th className="px-3 py-2.5 font-semibold">Beer</th>
+                      <th className="px-3 py-2.5 font-semibold">What</th>
+                      <th className="px-5 py-2.5 text-right font-semibold">Qty</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {(recent ?? []).map((m) => {
+                      const q = Number(m.qty_change);
+                      return (
+                        <tr key={m.id} className="align-top transition hover:bg-stone-50">
+                          <td className="whitespace-nowrap px-5 py-2.5 text-stone-600">
+                            {String(m.created_at).slice(0, 10)}
+                          </td>
+                          <td className="px-3 py-2.5 font-medium text-stone-900">{m.beer_name}</td>
+                          <td className="px-3 py-2.5 text-stone-700">
+                            {REASON_LABEL[m.reason] ?? m.reason}
+                            {m.note && <span className="block text-xs text-stone-500">{m.note}</span>}
+                          </td>
+                          <td className={`tnum whitespace-nowrap px-5 py-2.5 text-right font-semibold ${q < 0 ? "text-stone-700" : "text-emerald-700"}`}>
+                            {q > 0 ? "+" : ""}
+                            {Number.isInteger(q) ? q : q.toFixed(2)}{" "}
+                            <span className="text-xs font-normal text-stone-400">{m.package_type.replace(" keg", "")}</span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
         </div>
 
         <div className="lg:col-span-2">
           <div className="space-y-4 lg:sticky lg:top-6">
             <KegMovementForm beers={[...byBeer.keys()]} batches={movementBatches} />
             <TapForm beers={[...byBeer.keys()]} batches={movementBatches} />
+            <BeerRecipeLinks
+              beers={[...new Set([...byBeer.keys(), ...linkedNames])].sort()}
+              recipes={(recipes ?? []) as { id: string; name: string }[]}
+              links={Object.fromEntries(beerLinks.links)}
+              available={beerLinks.available}
+            />
           </div>
         </div>
       </div>

@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+
+const noSubscribe = () => () => {};
 import { executeVoiceAction } from "@/lib/actions";
 import type { VoiceAction } from "@/app/api/voice/command/route";
 import { Mic, Check, Loader2 } from "lucide-react";
@@ -37,10 +39,15 @@ export default function VoiceCommandBar() {
   const [done, setDone] = useState<string[]>([]);
   const [typed, setTyped] = useState("");
 
-  const srSupported =
-    typeof window !== "undefined" &&
-    !!((window as unknown as SRWindow).SpeechRecognition ||
-      (window as unknown as SRWindow).webkitSpeechRecognition);
+  // Server and first client render both say "unsupported" so hydration
+  // matches (React #418); the real answer arrives right after.
+  const srSupported = useSyncExternalStore(
+    noSubscribe,
+    () =>
+      !!((window as unknown as SRWindow).SpeechRecognition ||
+        (window as unknown as SRWindow).webkitSpeechRecognition),
+    () => false
+  );
 
   async function parse(text: string) {
     const t = text.trim();

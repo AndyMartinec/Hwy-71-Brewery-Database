@@ -73,7 +73,7 @@ export default function InvoiceUpload() {
       </div>
       <p className="mt-2.5 flex items-start gap-1.5 text-xs text-stone-400">
         <FileUp className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        Snap a picture of a paper invoice or upload the supplier's PDF. The app reads the
+        Snap a picture of a paper invoice or upload the supplier&apos;s PDF. The app reads the
         line items and prices — you review everything before it touches inventory.
       </p>
       {error && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}

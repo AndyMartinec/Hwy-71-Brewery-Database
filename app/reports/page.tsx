@@ -5,7 +5,7 @@ import PeriodPicker from "@/components/PeriodPicker";
 import PrintButton from "@/components/PrintButton";
 import { parsePeriod } from "@/lib/period";
 import { packageGallons, GALLONS_PER_BARREL } from "@/lib/packages";
-import { buildBeerCost, packagedGallonsByBatch, type BatchCostRow, type RecipeRow, type UsageRow } from "@/lib/beer-cost";
+import { buildBeerCost, packagedGallonsByBatch, loadBeerLinks, type BatchCostRow, type RecipeRow, type UsageRow } from "@/lib/beer-cost";
 import type { CatalogItem } from "@/lib/recipe-cost";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { exciseByBeer, TABC_PER_BBL, TTB_PER_BBL } from "@/lib/excise";
@@ -107,12 +107,15 @@ export default async function ReportsPage({
   }));
   const tankRows = ((tanks ?? []) as unknown as TankRow[]);
 
+  // Taproom beer names → Brewfather recipes (Finished Beer page).
+  const { links: beerLinks } = await loadBeerLinks(supabase);
   const { batchCost, batchPerGal: batchActualPerGal, recipeCostById, beerCost } = buildBeerCost(
     batchRows,
     ((usage ?? []) as unknown as UsageRow[]),
     ((recipes ?? []) as unknown as RecipeRow[]),
     ((catalog ?? []) as unknown as CatalogItem[]),
-    packagedGallonsByBatch(fgRows, packageGallons)
+    packagedGallonsByBatch(fgRows, packageGallons),
+    beerLinks
   );
 
   const batchById = new Map(batchRows.map((b) => [b.id, b]));

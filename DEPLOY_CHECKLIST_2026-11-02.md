@@ -45,3 +45,18 @@ Fermentation readings to Brewfather (optional):
 3. In Vercel: add env var `BREWFATHER_STREAM_URL` = that URL, then redeploy.
 4. Post a scan (or press "Send to Brewfather" on a tank page). Devices "Tank 1"–"Tank 6"
    appear in Brewfather; link each to its batch (batch → Fermentation → device).
+
+
+## Dec 7, 2026
+
+1. Run `supabase/beer-links.sql` (new table `beer_recipe_links`). Then open
+   **Finished Beer** and pick the Brewfather recipe for each taproom name
+   (La Brisa, Lake Life Lager, Amber, Pale Ale…). Unlinked beers can't be costed.
+2. Run **Part A** of `supabase/cleanup-2026-12.sql`. It only reads, and lists:
+   - the keg counts that were entered as adjustments;
+   - out-of-range fermentation readings (the 350 °F one on Tank 6);
+   - unpriced ingredients.
+3. Fill in the count date, the "entered by" date and the Tank 6 temperature in
+   **Part B**, uncomment it, and run it. Re-run Part A to confirm.
+4. Price the ingredients Part A listed (Inventory → ingredient → Edit), or receive
+   their invoices.

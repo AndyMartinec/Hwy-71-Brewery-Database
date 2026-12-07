@@ -23,7 +23,7 @@ const PROMPT = `You are reading a brewery fermentation log sheet. Rows are cella
 - batch_label: the batch identifier EXACTLY as printed (batch number, beer name, tank — whatever the sheet uses; if the sheet covers a single batch, use the batch name/number printed at the top for every row)
 - date: the reading date as YYYY-MM-DD. Dates are written month/day (9/7 = September 7); infer the year from context.
 - plato: gravity in degrees Plato as a plain number. The sheet ALWAYS uses Plato, never specific gravity (if a value looks like SG, e.g. 1.052, convert it to Plato).
-- temp_f: temperature as a plain number in degrees Fahrenheit (convert from Celsius if the sheet uses °C).
+- temp_f: temperature as a plain number in degrees Fahrenheit (convert from Celsius if the sheet uses °C). Cellar temperatures run about 28–80°F; watch for a small decimal point ("35.0" can look like "350").
 - action: anything written in the actions area for that row, rewritten in plain English with brewing shorthand expanded (DH = dry-hopped, # = lb/pounds). Example: "DH 1# Azacca" becomes "Dry-hopped with 1 lb Azacca". Null when the row has no action.
 Example: a row reading "9/7 10.5 54 DH 1# Azacca" means September 7, gravity 10.5° Plato, 54°F, dry-hopped with 1 lb of Azacca that day.
 Skip header rows, empty rows, and target/schedule rows that are not actual readings.

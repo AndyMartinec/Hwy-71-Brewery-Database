@@ -5,6 +5,7 @@
 
 import { costRecipe, type CatalogItem, type RecipeLine, type RecipeCost } from "./recipe-cost";
 import { normalizeName } from "./match";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export interface BatchCostRow {
   id: string;
@@ -55,7 +56,10 @@ export function buildBeerCost(
   /** Gallons actually packaged per batch (racking + packaging movements).
    *  Cost per gallon uses this before the planned batch size, so losses to
    *  trub, dry hops, and dumps raise the real cost per pint. */
-  packagedGalByBatch: Map<string, number> = new Map()
+  packagedGalByBatch: Map<string, number> = new Map(),
+  /** Taproom beer name → Brewfather recipe id (beer_recipe_links), so
+   *  "La Brisa" kegs cost from "HWY 71 Mexican Lager". */
+  links: Map<string, string> = new Map()
 ): BeerCostBook {
   // ── Cost of every batch from its ingredient usage (actuals) ──
   const batchCost = new Map<string, number>();
@@ -101,8 +105,10 @@ export function buildBeerCost(
 
   // ── Cost per gallon by beer: completed-batch actuals first, recipe fallback ──
   const actualPerGal = new Map<string, number>();
+  const actualPerGalByRecipe = new Map<string, number>();
   {
     const agg = new Map<string, { cost: number; gal: number }>();
+    const aggById = new Map<string, { cost: number; gal: number }>();
     for (const b of batches) {
       if (b.status !== "Completed") continue;
       const gal = batchGallons(b.id);
@@ -113,15 +119,29 @@ export function buildBeerCost(
       a.cost += cost;
       a.gal += gal;
       agg.set(b.recipe_name, a);
+      if (b.recipe_id) {
+        const r = aggById.get(b.recipe_id) ?? { cost: 0, gal: 0 };
+        r.cost += cost;
+        r.gal += gal;
+        aggById.set(b.recipe_id, r);
+      }
     }
     for (const [name, a] of agg)
       if (a.gal > 0 && a.cost > 0) actualPerGal.set(name, a.cost / a.gal);
+    for (const [id, a] of aggById)
+      if (a.gal > 0 && a.cost > 0) actualPerGalByRecipe.set(id, a.cost / a.gal);
   }
 
   const beerCost = (beerName: string): BeerCost => {
-    const actual = actualPerGal.get(beerName);
+    // Order: this name's completed batches, then the linked recipe's
+    // completed batches, then the linked (or same-named) recipe's estimate.
+    const linked = links.get(beerName);
+    const actual =
+      actualPerGal.get(beerName) ?? (linked ? actualPerGalByRecipe.get(linked) : undefined);
     if (actual) return { perGal: actual, basis: "actual", uncosted: [] };
-    const rc = recipeCostByName.get(normalizeName(beerName));
+    const rc =
+      (linked ? recipeCostById.get(linked) : undefined) ??
+      recipeCostByName.get(normalizeName(beerName));
     if (rc?.costPerGal) return { perGal: rc.costPerGal, basis: "recipe", uncosted: rc.uncosted };
     return { perGal: null, basis: null, uncosted: [] };
   };
@@ -141,4 +161,13 @@ export function packagedGallonsByBatch(
     out.set(r.batch_id, (out.get(r.batch_id) ?? 0) + Number(r.qty_change) * gallonsPerPackage(r.package_type));
   }
   return out;
+}
+
+/** Read beer_recipe_links as beer name → recipe id. Empty (not an error)
+ *  when supabase/beer-links.sql hasn't run yet. */
+export async function loadBeerLinks(supabase: SupabaseClient): Promise<{ links: Map<string, string>; available: boolean }> {
+  const { data, error } = await supabase.from("beer_recipe_links").select("beer_name,recipe_id");
+  if (error) return { links: new Map(), available: false };
+  const rows = (data ?? []) as { beer_name: string; recipe_id: string }[];
+  return { links: new Map(rows.map((r) => [r.beer_name, r.recipe_id])), available: true };
 }

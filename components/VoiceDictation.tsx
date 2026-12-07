@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Mic } from "lucide-react";
 
 type SR = typeof window extends never
@@ -9,6 +9,8 @@ type SR = typeof window extends never
       webkitSpeechRecognition?: new () => SpeechRecognitionLike;
       SpeechRecognition?: new () => SpeechRecognitionLike;
     });
+
+const noSubscribe = () => () => {};
 
 interface SpeechRecognitionLike {
   lang: string;
@@ -28,10 +30,14 @@ export default function VoiceDictation({
 }) {
   const [listening, setListening] = useState(false);
 
-  const supported =
-    typeof window !== "undefined" &&
-    !!((window as unknown as SR).SpeechRecognition ||
-      (window as unknown as SR).webkitSpeechRecognition);
+  // False on the server and during hydration so both renders match.
+  const supported = useSyncExternalStore(
+    noSubscribe,
+    () =>
+      !!((window as unknown as SR).SpeechRecognition ||
+        (window as unknown as SR).webkitSpeechRecognition),
+    () => false
+  );
 
   if (!supported) return null;
 

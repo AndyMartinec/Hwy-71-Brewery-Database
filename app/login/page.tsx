@@ -41,7 +41,7 @@ export default function LoginPage() {
         <div className="px-7 py-6">
           <h1 className="text-lg font-semibold text-stone-900">Sign in</h1>
           <p className="mt-1 text-sm text-stone-500">
-            Enter your email and we'll send you a sign-in link.
+            Enter your email and we&apos;ll send you a sign-in link.
           </p>
           {sent ? (
             <p className="mt-4 rounded-lg bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800 ring-1 ring-inset ring-emerald-600/20">
